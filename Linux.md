@@ -21,7 +21,7 @@
 
 1. 在云管理控制台创建快照，记录 WAF 入口、实际回源出口、宝塔源站 IP 和管理端口。入口与出口可能不同。准备救援控制台。
 2. 限制 SSH 仅可信管理地址可访问。预上线时 TCP 80 和 443 仅允许测试来源，通过验收后再按业务开放。公网无需开放 9280、8080、8443、19280。
-3. 在堡塔多机管理的终端里选中 **WAF 服务器**，确认主机名。以 root 运行命令，普通管理员先执行 `sudo -i`。每次只执行一个代码块，遇到错误先停下。
+3. 在宝塔多机管理的终端里选中 **WAF 服务器**，确认主机名。以 root 运行命令，普通管理员先执行 `sudo -i`。每次只执行一个代码块，遇到错误先停下。
 
 ```bash
 hostname
@@ -45,7 +45,7 @@ apt-get update && apt-get install ca-certificates curl
 以下整行只在新的独立网关执行。下载安装脚本并检查固定 SHA256 后运行。脚本通过 apt 补齐缺失的基础工具，下载本版本源码和 [Go 官方工具链](https://go.dev/dl/)，分别校验，再由 systemd 临时低权限用户运行 [go mod verify](https://go.dev/ref/mod#go-mod-verify)、Go 测试、静态检查和编译。下载或校验失败时不要跳过校验。
 
 ```bash
-(set -e; f=$(mktemp); trap 'rm -f "$f"' EXIT; u=https://raw.githubusercontent.com/zeahaikeji-cpu/xingdun-waf/main/install.sh; if command -v curl >/dev/null; then curl -fsSL --retry 3 -o "$f" "$u"; else wget -O "$f" "$u"; fi; echo "397841503d81c5961279531753baba04618d9fd0407747edbd2dd9604dd866cf  $f" | sha256sum -c -; bash "$f")
+(set -e; f=$(mktemp); trap 'rm -f "$f"' EXIT; u=https://raw.githubusercontent.com/zeahaikeji-cpu/xingdun-waf/main/install.sh; if command -v curl >/dev/null; then curl -fsSL --retry 3 -o "$f" "$u"; else wget -O "$f" "$u"; fi; echo "ee3e609009d70a5a062b04f4489a859b805463836d33fb8be429b574657bc1db  $f" | sha256sum -c -; bash "$f")
 ```
 
 成功时终端显示“管理 API 鉴权 OK”、版本、站点数及入口端口。系统自动生成独立管理令牌，启用开机启动。首次站点数应为 0，AI 默认为关闭。以下为复查命令。

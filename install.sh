@@ -169,7 +169,7 @@ chmod 0644 "$unit"
 cat > "$cli" <<'MANAGER'
 #!/usr/bin/python3 -I
 """Root-only operator console. Never output a token."""
-import os, sys, http.client, json, socket, re, ssl, stat, tempfile, subprocess, contextlib
+import os, sys, http.client, json, socket, re, ssl, stat, secrets, subprocess, contextlib
 from pathlib import Path
 ROOT=Path('/var/lib/xingdun-waf')
 ENV=Path('/etc/xingdun-waf/service.env')
@@ -208,8 +208,13 @@ def cert(host,chain,key):
     need(not keymode & 0o077,'请先将源私钥文件权限改为 600')
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(chain,key,password=b'')
-    checked=subprocess.run(['openssl','x509','-in',chain,'-noout','-checkhost',host,'-checkend','0'],capture_output=True,text=True)
-    need(checked.returncode==0 and 'does match certificate' in checked.stdout,'叶证书过期、域名不匹配或格式错误')
+    # Some OpenSSL versions exit after -checkend without running -checkhost.
+    dates=subprocess.run(['openssl','x509','-in',chain,'-noout','-dates'],capture_output=True,text=True,check=True)
+    validity=dict(line.split('=',1) for line in dates.stdout.splitlines())
+    import time
+    need(ssl.cert_time_to_seconds(validity['notBefore'])<=time.time()<=ssl.cert_time_to_seconds(validity['notAfter']),'叶证书尚未生效或已过期')
+    checked=subprocess.run(['openssl','x509','-in',chain,'-noout','-checkhost',host],capture_output=True,text=True)
+    need(checked.returncode==0 and 'does match certificate' in checked.stdout,'证书域名不匹配或格式错误')
     contents=[Path(p).read_bytes() for p in (chain,key)]
     os.chdir(ROOT)
     owner=os.stat('.')
@@ -225,9 +230,11 @@ def cert(host,chain,key):
         os.close(d)
         need(os.stat('.').st_uid==os.getuid() and not stat.S_IMODE(os.stat('.').st_mode)&0o077,'请检查证书目录归属和权限')
     for name,buf in zip(('fullchain.pem','privkey.pem'),contents):
-        with tempfile.NamedTemporaryFile(dir='.',delete=False) as f:
+        # Stay relative to the already opened directory under /var/lib/private.
+        tmp='.new-'+secrets.token_hex(16)
+        with open(tmp,'xb') as f:
             f.write(buf)
-        os.replace(f.name,name)
+        os.replace(tmp,name)
     print('证书已写入',host,'，请从外网验证完整证书链。')
 if __name__=='__main__':
     try:
